@@ -26,8 +26,8 @@
 //      Asaas (configurado direto no painel deles, sem passar pela nossa
 //      create-asaas-checkout) e sem payment link/CNPJ correspondente —
 //      buscamos os dados do cliente na API do Asaas (nome/e-mail) e
-//      criamos a conta na hora, com acesso válido por 30 dias (renovado a
-//      cada pagamento mensal reconhecido).
+//      criamos a conta na hora, com acesso válido por 180 dias / 6 meses
+//      (renovado a cada pagamento reconhecido).
 //
 // Deploy:
 //   supabase functions deploy asaas-webhook --no-verify-jwt
@@ -71,10 +71,10 @@ const CORPORATE_PLANS = {
 
 // Plano Individual não tem "assinatura" gerenciada por nós (é um link de
 // pagamento fixo do Asaas) — o acesso simplesmente vale por N dias a partir
-// de cada pagamento reconhecido, e é renovado no próximo pagamento do mês
-// seguinte. Reaproveita a mesma coluna `trial_expires_at` do fluxo de
+// de cada pagamento reconhecido, e é renovado no próximo pagamento
+// reconhecido. Reaproveita a mesma coluna `trial_expires_at` do fluxo de
 // "Testar Grátis" — ver isTrialExpired() em GameContext.jsx.
-const INDIVIDUAL_ACCESS_DAYS = 30;
+const INDIVIDUAL_ACCESS_DAYS = 180;
 
 function jsonResponse(body, status = 200) {
   return new Response(JSON.stringify(body), {

@@ -1,6 +1,6 @@
 // src/components/Leaderboard.jsx
 import React, { useEffect, useState } from 'react';
-import { Crown, Megaphone, Medal, Building2, Globe2, CalendarClock, Trophy } from 'lucide-react';
+import { Crown, Megaphone, Medal, Building2, Globe2, CalendarClock, Trophy, Users } from 'lucide-react';
 import { useGame } from '../context/GameContext.jsx';
 import { HIGHLIGHT_THRESHOLD } from '../data/mockData';
 
@@ -67,7 +67,7 @@ function LeaderboardRow({ entry, isYou, subtitle, xpValue }) {
 }
 
 export default function Leaderboard() {
-  const [tab, setTab] = useState('company'); // 'company' | 'global'
+  const [tab, setTab] = useState('company'); // 'company' | 'global' | 'office'
   const [period, setPeriod] = useState('weekly'); // 'weekly' | 'alltime'
   const {
     user,
@@ -76,6 +76,8 @@ export default function Leaderboard() {
     globalLeaderboard,
     weeklyCompanyLeaderboard,
     weeklyGlobalLeaderboard,
+    officeLeaderboard,
+    weeklyOfficeLeaderboard,
     companies,
     refreshLeaderboards,
   } = useGame();
@@ -102,6 +104,7 @@ export default function Leaderboard() {
   const scoped = {
     company: { weekly: weeklyCompanyLeaderboard, alltime: companyLeaderboard },
     global: { weekly: weeklyGlobalLeaderboard, alltime: globalLeaderboard },
+    office: { weekly: weeklyOfficeLeaderboard, alltime: officeLeaderboard },
   };
   const entries = scoped[effectiveTab][period];
   const xpKey = period === 'weekly' ? 'weeklyXp' : 'xp';
@@ -109,9 +112,15 @@ export default function Leaderboard() {
   const podium = sorted.filter((entry) => entry.position <= 3);
   const rest = sorted.filter((entry) => entry.position > 3);
 
+  // Sem CNPJ preenchido não tem nem como saber quem comparar — mostra o
+  // convite pra preencher no perfil em vez de uma lista vazia sem explicação
+  // (se já tem CNPJ mas ainda é o único com ele, a lista aparece normalmente,
+  // só com uma entrada: a própria pessoa).
+  const officeNeedsCnpj = effectiveTab === 'office' && !user.officeCnpj;
+
   const getSubtitle = (entry) => {
     const jobTitle = entry.jobTitle ?? '—';
-    if (effectiveTab === 'company') return jobTitle;
+    if (effectiveTab !== 'global') return jobTitle;
     const companyName = companies.find((c) => c.id === entry.companyId)?.name ?? '—';
     return `${jobTitle} · ${companyName}`;
   };
@@ -124,9 +133,10 @@ export default function Leaderboard() {
       <h1 className="mb-1 text-xl font-extrabold text-slate-800">Ranking</h1>
       <p className="mb-4 text-sm text-slate-400">
         {period === 'weekly' ? 'XP acumulado nos últimos 7 dias. ' : 'Soma histórica de todo o XP já ganho. '}
-        {effectiveTab === 'company'
-          ? `Veja como você está em relação aos colegas de ${currentCompany?.name ?? 'sua empresa'}.`
-          : 'Veja como você está em relação a todas as empresas do TaxLingo.'}
+        {effectiveTab === 'company' &&
+          `Veja como você está em relação aos colegas de ${currentCompany?.name ?? 'sua empresa'}.`}
+        {effectiveTab === 'global' && 'Veja como você está em relação a todas as empresas do TaxLingo.'}
+        {effectiveTab === 'office' && 'Veja como você está em relação a quem mais treina no seu escritório.'}
       </p>
 
       <div className="mb-2 flex gap-2 rounded-2xl bg-slate-100 p-1">
@@ -177,6 +187,16 @@ export default function Leaderboard() {
             <Globe2 className="h-4 w-4" />
             Todas as Empresas
           </button>
+          <button
+            type="button"
+            onClick={() => setTab('office')}
+            className={`flex min-h-[2.75rem] flex-1 items-center justify-center gap-1.5 rounded-xl py-2 text-[11px] font-extrabold uppercase tracking-wide transition-colors sm:text-xs ${
+              effectiveTab === 'office' ? 'bg-white text-emerald-600 shadow-sm' : 'text-slate-400'
+            }`}
+          >
+            <Users className="h-4 w-4" />
+            Meu Escritório
+          </button>
         </div>
       )}
 
@@ -190,29 +210,42 @@ export default function Leaderboard() {
         </div>
       )}
 
-      <div className="mb-8 flex items-end gap-2 rounded-2xl bg-slate-50 p-3 sm:gap-3 sm:p-4">
-        {podium.map((entry) => (
-          <PodiumSpot
-            key={entry.id}
-            entry={entry}
-            isYou={entry.id === user.id}
-            subtitle={getSubtitle(entry)}
-            xpValue={entry[xpKey] ?? 0}
-          />
-        ))}
-      </div>
+      {officeNeedsCnpj ? (
+        <div className="flex flex-col items-center gap-2 rounded-2xl border-2 border-dashed border-slate-200 px-4 py-10 text-center">
+          <Users className="h-8 w-8 text-slate-300" />
+          <p className="text-sm font-bold text-slate-600">Adicione o CNPJ do seu escritório no seu perfil</p>
+          <p className="max-w-xs text-xs text-slate-400">
+            Quem digitar o mesmo CNPJ aparece junto aqui — é um jeito de comparar XP com os colegas do seu
+            escritório, mesmo sem Plano Corporativo.
+          </p>
+        </div>
+      ) : (
+        <>
+          <div className="mb-8 flex items-end gap-2 rounded-2xl bg-slate-50 p-3 sm:gap-3 sm:p-4">
+            {podium.map((entry) => (
+              <PodiumSpot
+                key={entry.id}
+                entry={entry}
+                isYou={entry.id === user.id}
+                subtitle={getSubtitle(entry)}
+                xpValue={entry[xpKey] ?? 0}
+              />
+            ))}
+          </div>
 
-      <div className="space-y-2">
-        {rest.map((entry) => (
-          <LeaderboardRow
-            key={entry.id}
-            entry={entry}
-            isYou={entry.id === user.id}
-            subtitle={getSubtitle(entry)}
-            xpValue={entry[xpKey] ?? 0}
-          />
-        ))}
-      </div>
+          <div className="space-y-2">
+            {rest.map((entry) => (
+              <LeaderboardRow
+                key={entry.id}
+                entry={entry}
+                isYou={entry.id === user.id}
+                subtitle={getSubtitle(entry)}
+                xpValue={entry[xpKey] ?? 0}
+              />
+            ))}
+          </div>
+        </>
+      )}
     </div>
   );
 }

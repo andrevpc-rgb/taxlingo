@@ -63,6 +63,7 @@ create table if not exists public.users (
   time_spent_minutes integer not null default 0,
   trial_expires_at timestamptz, -- só preenchido pra contas do "Testar Grátis por 24 Horas"
   last_seen_changelog_version text, -- versão do popup "O que há de novo" que o usuário já fechou (ver src/data/changelog.js)
+  office_cnpj text, -- CNPJ do escritório, digitado voluntariamente no perfil (ver UserProfile.jsx) — só um agrupamento pro Ranking do Escritório (get_office_leaderboard), sem nenhuma relação com companies.cnpj (esse aqui é de cobrança) nem com o sistema de empresas/assinaturas
   created_at timestamptz not null default now()
 );
 
@@ -76,7 +77,10 @@ comment on column public.users.role is 'employee = colaborador comum; admin = ge
 alter table public.users add column if not exists last_heart_lost_at timestamptz;
 alter table public.users add column if not exists weekly_xp integer not null default 0;
 alter table public.users add column if not exists week_start date;
+alter table public.users add column if not exists office_cnpj text;
 alter table public.users alter column gems set default 1000;
+
+create index if not exists users_office_cnpj_idx on public.users (office_cnpj) where office_cnpj is not null;
 -- current_level_id só era preenchido ao PASSAR num Exame de Transição (ver
 -- GameContext.jsx) — quem ainda está no primeiro nível (Estagiário) nunca
 -- tinha essa coluna setada, o que fazia "Nível atual" e "Distribuição por
@@ -693,6 +697,34 @@ $$;
 grant execute on function public.get_company_leaderboard(uuid) to authenticated;
 
 comment on function public.get_company_leaderboard(uuid) is 'Ranking da Empresa: qualquer colaborador autenticado pode ver XP dos colegas da PRÓPRIA empresa (guard embutido na query — pedir o company_id de outra empresa sempre volta vazio). Exclui role=master: a conta do fundador não compete no ranking. weekly_xp é recalculado na leitura pra contar como 0 fora da semana corrente (ver week_start).';
+
+-- Ranking do Escritório: agrupamento VOLUNTÁRIO por CNPJ, digitado no
+-- próprio perfil (ver users.office_cnpj) — nada a ver com companies/
+-- subscriptions. Sem guard de "só a própria empresa" como
+-- get_company_leaderboard, de propósito: CNPJ não é um limite de
+-- tenant/privacidade, é só uma etiqueta que qualquer colaborador do mesmo
+-- escritório pode usar pra se encontrar no ranking.
+drop function if exists public.get_office_leaderboard(text);
+
+create or replace function public.get_office_leaderboard(p_office_cnpj text)
+returns table (id uuid, full_name text, avatar_url text, job_title text, xp integer, weekly_xp integer)
+language sql
+security definer set search_path = public
+stable
+as $$
+  select
+    id, full_name, avatar_url, job_title, xp,
+    case when week_start = (date_trunc('week', now()))::date then weekly_xp else 0 end as weekly_xp
+  from public.users
+  where office_cnpj = regexp_replace(p_office_cnpj, '\D', '', 'g')
+    and office_cnpj is not null
+    and role != 'master'
+  order by xp desc;
+$$;
+
+grant execute on function public.get_office_leaderboard(text) to authenticated;
+
+comment on function public.get_office_leaderboard(text) is 'Ranking do Escritório: qualquer autenticado pode comparar XP com quem digitou o MESMO CNPJ no perfil — agrupamento voluntário, sem trava de posse (ao contrário de get_company_leaderboard). Normaliza o CNPJ recebido (só dígitos) pra bater com o que foi salvo. Exclui role=master.';
 
 -- Desempenho por Tema (Painel do Gestor) — agrega question_attempts por
 -- tópico DIRETO no Postgres em vez de baixar toda tentativa bruta de cada

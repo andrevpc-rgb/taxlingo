@@ -16,7 +16,7 @@
 //     com status='pending' e plan != 'individual') ainda não ativados.
 //   - "create_individual": cria uma conta do Plano Individual na hora —
 //     mesmo formato do fluxo automático (nitrus-webhook/asaas-webhook):
-//     empresa invisível de 1 vaga + conta de usuário + 30 dias de acesso.
+//     empresa invisível de 1 vaga + conta de usuário + 180 dias (6 meses) de acesso.
 //   - "create_corporate": cria (ou ativa, se pendingSignupId for passado)
 //     uma empresa Corporativa com código, limite de vagas e vencimento.
 //   - "list_users" / "create_user" / "update_user_company": aba "Gerenciar
@@ -36,7 +36,7 @@ const CORS_HEADERS = {
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
 };
 
-const INDIVIDUAL_ACCESS_DAYS = 30;
+const INDIVIDUAL_ACCESS_DAYS = 180;
 const COMBINING_MARKS_RE = /[̀-ͯ]/g;
 
 function jsonResponse(body, status = 200) {

@@ -40,6 +40,10 @@ export function mapUserRow(row) {
     timeSpentMinutes: row.time_spent_minutes,
     trialExpiresAt: row.trial_expires_at,
     lastSeenChangelogVersion: row.last_seen_changelog_version,
+    // CNPJ do escritório, digitado voluntariamente no perfil — só um
+    // agrupamento pro Ranking do Escritório (get_office_leaderboard), sem
+    // relação com companies.cnpj (esse é de cobrança).
+    officeCnpj: row.office_cnpj,
     // Vem de um select aninhado (`companies(expires_at)`, ver fetchProfile)
     // quando o usuário tem company_id — vencimento herdado do plano
     // Corporativo da empresa, ver isAccessExpired() em GameContext.jsx.
@@ -66,6 +70,7 @@ function toUserPatch(patch) {
     currentLevelSince: 'current_level_since',
     timeSpentMinutes: 'time_spent_minutes',
     lastSeenChangelogVersion: 'last_seen_changelog_version',
+    officeCnpj: 'office_cnpj',
   };
   const dbPatch = {};
   for (const [key, value] of Object.entries(patch)) {
@@ -688,6 +693,22 @@ export async function fetchGlobalLeaderboard() {
     avatarUrl: row.avatar_url,
     jobTitle: row.job_title,
     companyId: row.company_id,
+    xp: row.xp,
+    weeklyXp: row.weekly_xp,
+  }));
+}
+
+// Ranking do Escritório — agrupamento voluntário por CNPJ (users.office_cnpj),
+// sem relação com company_id/subscriptions. Mesma RPC-em-vez-de-SELECT-direto
+// de fetchCompanyLeaderboard, pelo mesmo motivo de RLS.
+export async function fetchOfficeLeaderboard(officeCnpj) {
+  const { data, error } = await supabase.rpc('get_office_leaderboard', { p_office_cnpj: officeCnpj });
+  if (error) throw error;
+  return data.map((row) => ({
+    id: row.id,
+    name: row.full_name,
+    avatarUrl: row.avatar_url,
+    jobTitle: row.job_title,
     xp: row.xp,
     weeklyXp: row.weekly_xp,
   }));

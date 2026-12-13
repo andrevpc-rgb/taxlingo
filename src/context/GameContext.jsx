@@ -747,6 +747,7 @@ function buildInitialState() {
   const shared = {
     supabaseCompanyLeaderboard: null,
     supabaseGlobalLeaderboard: null,
+    supabaseOfficeLeaderboard: null,
     supabaseCompanies: [],
     ...buildSharedGameState(),
   };
@@ -924,13 +925,14 @@ function gameReducerCore(state, action) {
 
     case 'UPDATE_PROFILE': {
       if (!state.user) return state;
-      const { name, avatarUrl, newPassword, jobTitle, lastSeenChangelogVersion } = action.payload;
+      const { name, avatarUrl, newPassword, jobTitle, lastSeenChangelogVersion, officeCnpj } = action.payload;
       const patch = {};
       if (name?.trim()) patch.name = name.trim();
       if (avatarUrl) patch.avatarUrl = avatarUrl;
       if (newPassword) patch.password = newPassword;
       if (jobTitle !== undefined) patch.jobTitle = jobTitle?.trim() || null;
       if (lastSeenChangelogVersion !== undefined) patch.lastSeenChangelogVersion = lastSeenChangelogVersion;
+      if (officeCnpj !== undefined) patch.officeCnpj = officeCnpj || null;
       return { ...state, user: { ...state.user, ...patch } };
     }
 
@@ -1002,6 +1004,11 @@ function gameReducerCore(state, action) {
         ...state,
         supabaseCompanyLeaderboard: action.payload.company,
         supabaseGlobalLeaderboard: action.payload.global,
+        // office é opcional no payload (só buscado quando o usuário tem
+        // officeCnpj preenchido) — sem ele, mantém o que já estava, em vez
+        // de apagar um ranking de escritório já carregado antes.
+        supabaseOfficeLeaderboard:
+          action.payload.office !== undefined ? action.payload.office : state.supabaseOfficeLeaderboard,
       };
     }
 
@@ -1663,13 +1670,16 @@ export function GameProvider({ children }) {
 
     (async () => {
       try {
-        const [company, global, companiesList] = await Promise.all([
+        const [company, global, companiesList, office] = await Promise.all([
           api.fetchCompanyLeaderboard(state.user.companyId),
           api.fetchGlobalLeaderboard(),
           api.fetchCompanies(),
+          // Ranking do Escritório só existe se o usuário já preencheu um
+          // CNPJ no perfil — sem isso, nem chama a RPC.
+          state.user.officeCnpj ? api.fetchOfficeLeaderboard(state.user.officeCnpj) : Promise.resolve(null),
         ]);
         if (!active) return;
-        dispatch({ type: 'SET_SUPABASE_LEADERBOARDS', payload: { company, global } });
+        dispatch({ type: 'SET_SUPABASE_LEADERBOARDS', payload: { company, global, office } });
         dispatch({ type: 'SET_SUPABASE_COMPANIES', payload: companiesList });
       } catch {
         // Ranking é informativo — uma falha aqui não deve travar o app.
@@ -1680,7 +1690,7 @@ export function GameProvider({ children }) {
       active = false;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [state.user?.id, state.user?.companyId, state.lessonComplete]);
+  }, [state.user?.id, state.user?.companyId, state.user?.officeCnpj, state.lessonComplete]);
 
   // Notificações não lidas ("Sua sugestão foi aplicada!", ver
   // api.resolveQuestionReports) — busca ao logar/restaurar sessão E toda
@@ -1717,11 +1727,12 @@ export function GameProvider({ children }) {
   const refreshLeaderboards = useCallback(async () => {
     if (!isSupabaseConfigured || !state.user) return;
     try {
-      const [company, global] = await Promise.all([
+      const [company, global, office] = await Promise.all([
         api.fetchCompanyLeaderboard(state.user.companyId),
         api.fetchGlobalLeaderboard(),
+        state.user.officeCnpj ? api.fetchOfficeLeaderboard(state.user.officeCnpj) : Promise.resolve(null),
       ]);
-      dispatch({ type: 'SET_SUPABASE_LEADERBOARDS', payload: { company, global } });
+      dispatch({ type: 'SET_SUPABASE_LEADERBOARDS', payload: { company, global, office } });
     } catch {
       // Ranking é informativo — uma falha aqui não deve travar a tela.
     }
@@ -2124,6 +2135,25 @@ export function GameProvider({ children }) {
     return computeLeaderboard(withCurrentWeekXp(nonCorporateUsers), 'weeklyXp');
   }, [nonCorporateUsers, state.supabaseGlobalLeaderboard]);
 
+  // Ranking do Escritório — agrupamento voluntário por CNPJ (ver
+  // users.office_cnpj), não por company_id. Só existe quando o usuário tem
+  // um officeCnpj preenchido; sem isso, lista vazia (Leaderboard.jsx mostra
+  // um convite pra preencher o CNPJ no perfil, em vez de nada).
+  const officeUsers = useMemo(
+    () => (state.user?.officeCnpj ? nonMasterUsers.filter((u) => u.officeCnpj === state.user.officeCnpj) : []),
+    [nonMasterUsers, state.user?.officeCnpj]
+  );
+
+  const officeLeaderboard = useMemo(() => {
+    if (isSupabaseConfigured) return computeLeaderboard(state.supabaseOfficeLeaderboard ?? []);
+    return computeLeaderboard(officeUsers);
+  }, [officeUsers, state.supabaseOfficeLeaderboard]);
+
+  const weeklyOfficeLeaderboard = useMemo(() => {
+    if (isSupabaseConfigured) return computeLeaderboard(state.supabaseOfficeLeaderboard ?? [], 'weeklyXp');
+    return computeLeaderboard(withCurrentWeekXp(officeUsers), 'weeklyXp');
+  }, [officeUsers, state.supabaseOfficeLeaderboard]);
+
   const activeCompanies = isSupabaseConfigured ? state.supabaseCompanies : companies;
 
   // Acesso ao Painel do Gestor é exclusivo de "admin" e "master".
@@ -2164,6 +2194,8 @@ export function GameProvider({ children }) {
       globalLeaderboard,
       weeklyCompanyLeaderboard,
       weeklyGlobalLeaderboard,
+      officeLeaderboard,
+      weeklyOfficeLeaderboard,
       refreshLeaderboards,
       login,
       register,
@@ -2203,6 +2235,8 @@ export function GameProvider({ children }) {
       globalLeaderboard,
       weeklyCompanyLeaderboard,
       weeklyGlobalLeaderboard,
+      officeLeaderboard,
+      weeklyOfficeLeaderboard,
       refreshLeaderboards,
       login,
       register,

@@ -1,6 +1,6 @@
 // src/components/UserProfile.jsx
 import React, { useState } from 'react';
-import { X, Building2, Mail, LogOut, Check, GraduationCap, Lock } from 'lucide-react';
+import { X, Building2, Mail, LogOut, Check, GraduationCap, Lock, Users } from 'lucide-react';
 import { useGame } from '../context/GameContext.jsx';
 import { AVATAR_CATEGORIES } from '../data/mockData';
 import { hasCompletedTrail, downloadCertificate } from '../utils/certificate';
@@ -37,6 +37,7 @@ export default function UserProfile({ onClose }) {
 
   const [name, setName] = useState(user?.name ?? '');
   const [jobTitle, setJobTitle] = useState(user?.jobTitle ?? '');
+  const [officeCnpj, setOfficeCnpj] = useState(user?.officeCnpj ?? '');
   const [avatarUrl, setAvatarUrl] = useState(user?.avatarUrl ?? AVATAR_TABS[0].emojis[0]);
   const [avatarTab, setAvatarTab] = useState(AVATAR_TABS[0].key);
   const [newPassword, setNewPassword] = useState('');
@@ -66,12 +67,27 @@ export default function UserProfile({ onClose }) {
       setError('As senhas não coincidem.');
       return;
     }
+    // Normaliza pra só dígitos antes de validar/salvar — aceita qualquer
+    // formatação digitada (com ou sem pontuação), já que isso aqui é só uma
+    // etiqueta de agrupamento pro Ranking do Escritório, não um cadastro
+    // fiscal validado.
+    const normalizedCnpj = officeCnpj.replace(/\D/g, '');
+    if (normalizedCnpj && normalizedCnpj.length !== 14) {
+      setError('CNPJ precisa ter 14 dígitos (ou deixe o campo em branco).');
+      return;
+    }
 
     // updateProfile é assíncrono no modo Supabase (chamada de rede) e
     // síncrono no modo mock — em ambos os casos dá pra aguardar aqui antes
     // de mostrar "salvo", em vez de assumir sucesso otimisticamente.
     setSaving(true);
-    await updateProfile({ name, jobTitle, avatarUrl, newPassword: newPassword || undefined });
+    await updateProfile({
+      name,
+      jobTitle,
+      avatarUrl,
+      officeCnpj: normalizedCnpj || null,
+      newPassword: newPassword || undefined,
+    });
     setSaving(false);
     setNewPassword('');
     setConfirmPassword('');
@@ -182,6 +198,25 @@ export default function UserProfile({ onClose }) {
               <p className="font-bold text-slate-600">{currentCompany?.name ?? '—'}</p>
               <p className="text-xs">{ROLE_LABELS[user.role] ?? user.role}</p>
             </div>
+          </div>
+
+          <div>
+            <label htmlFor="profile-office-cnpj" className="mb-1 flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-slate-400">
+              <Users className="h-3.5 w-3.5 shrink-0" />
+              CNPJ do Escritório (opcional)
+            </label>
+            <input
+              id="profile-office-cnpj"
+              type="text"
+              inputMode="numeric"
+              value={officeCnpj}
+              onChange={(e) => setOfficeCnpj(e.target.value)}
+              placeholder="Ex: 12.345.678/0001-90"
+              className="w-full rounded-2xl border-2 border-slate-200 px-4 py-2.5 text-sm font-bold text-slate-700 outline-none focus:border-emerald-400"
+            />
+            <p className="mt-1 text-[11px] text-slate-400">
+              Quem digitar o mesmo CNPJ aparece junto no Ranking do Escritório, em "Ranking".
+            </p>
           </div>
 
           <div>
