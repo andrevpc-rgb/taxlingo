@@ -154,8 +154,8 @@ O `asaas-webhook` já sabe lidar com isso: quando chega um `PAYMENT_RECEIVED`
 sem nenhuma assinatura nossa correspondente, ele busca o cliente na API do
 Asaas (por isso a função também precisa de `ASAAS_API_KEY`, já configurada
 acima) e cria a conta na hora — usuário + senha temporária por e-mail,
-acesso válido por 30 dias, renovado automaticamente a cada pagamento
-mensal reconhecido. Se trocar o link de pagamento no painel do Asaas,
+acesso válido por 180 dias (6 meses), renovado automaticamente a cada
+pagamento reconhecido. Se trocar o link de pagamento no painel do Asaas,
 lembre de atualizar `ASAAS_INDIVIDUAL_PAYMENT_LINK` em `AuthModal.jsx`.
 
 ---
